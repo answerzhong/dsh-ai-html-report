@@ -18,10 +18,11 @@ import { fetchWithRetry } from '../fetch-retry.ts';
 import zhLocale from '../../locale/zh.json';
 import enLocale from '../../locale/en.json';
 
+declare const __AXIROW_ICON__: string;
 type ClientContext = Context & { slots: unknown };
 const { registerHome, startUpdates, Preferences, Version, usePluginView } = createPluginUpdates({
   name: 'dsh-ai-html-report', version, history, label: 'AI HTML Report',
-  icon: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2355b6"/><path d="M8 9h16M8 14h6v9H8zM18 15h6m-6 5h6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>'),
+  icon: __AXIROW_ICON__,
 });
 
 export const name = 'ai-html-dashboard';
