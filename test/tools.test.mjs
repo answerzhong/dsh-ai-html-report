@@ -15,8 +15,8 @@ const config = {
   oauthClientId: 'deepseek-harness',
   oauthScope: 'skills',
   oauthRedirectUri: 'http://127.0.0.1:63164/ai-html-dashboard/oauth/callback',
-  tokenPageUrl: 'https://domery.ai/skills-token',
-  platformUrlPrefix: 'https://domery.ai/ai-chat?conversation=',
+  tokenPageUrl: 'https://axirow.ai/skills-token',
+  platformUrlPrefix: 'https://axirow.ai/ai-chat?conversation=',
   tokenFile,
   pollIntervalMs: 5,
   maxWaitMs: 500,
@@ -320,7 +320,7 @@ test('html_report_fetch_artifact：只按结论定位 HTML 产物，返回Axirow
     assert.equal(meta.source, 'ai-html-dashboard');
     assert.equal(meta.artifactType, 'html');
     assert.equal(meta.fileName, expected);
-    assert.equal(meta.platformUrl, 'https://domery.ai/ai-chat?conversation=conv-artifact');
+    assert.equal(meta.platformUrl, 'https://axirow.ai/ai-chat?conversation=conv-artifact');
     assert.equal('fileUrl' in meta, false);
     assert.equal('localPath' in meta, false);
     assert.equal(calls.length, 1);
