@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { observePreviewVisibility } from '../src/client/preview-visibility.ts';
 import { reportActivity } from '../src/activity.ts';
 import { guardUpdates, maintenance } from '@data-ai-platform/dsh-plugin-sdk/host';
 
@@ -45,4 +46,30 @@ test('poll returning pending after explicit cancellation does not keep a stale l
   await activity.run('generate', {}, generate);
   await activity.run('poll', args, poll('pending'), AbortSignal.abort());
   assert.equal(activity.busy(), false);
+});
+
+test('cached preview releases protection when hidden and restores it when shown', t => {
+  const element = { clientWidth: 640, clientHeight: 480 };
+  const changes = [];
+  let resize;
+  const previous = globalThis.ResizeObserver;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = previous;
+  });
+  globalThis.ResizeObserver = class {
+    constructor(callback) { resize = callback; }
+    observe(target) { assert.equal(target, element); }
+    disconnect() { resize = undefined; }
+  };
+  const stop = observePreviewVisibility(element, visible => changes.push(visible));
+  element.clientHeight = 0;
+  resize();
+  element.clientHeight = 480;
+  resize();
+  element.clientWidth = 0;
+  resize();
+  assert.deepEqual(changes, [true, false, true, false]);
+  stop();
+  assert.equal(resize, undefined);
 });
