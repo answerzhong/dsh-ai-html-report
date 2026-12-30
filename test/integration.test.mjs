@@ -90,7 +90,7 @@ test('apply: 6 工具 + 1 SkillProvider + 1 系统提示段落，全部围绕 HT
   assert.equal(state.sections[0].order, 117);
   const prompt = state.sections[0].text;
   assert.match(prompt, /^## 数据看板\n/);
-  assert.doesNotMatch(prompt, /数据看板（数据平台）/);
+  assert.doesNotMatch(prompt, /数据看板（Axirow）/);
   assert.match(prompt, /html_report_generate/);
   assert.match(prompt, /html_report_poll/);
   assert.match(prompt, /html_report_fetch_artifact/);

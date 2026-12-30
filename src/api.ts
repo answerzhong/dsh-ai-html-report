@@ -1,5 +1,6 @@
-/** 数据平台 OpenAPI 客户端：单 endpoint POST + action/params，fetch 可注入便于测试。 */
+/** Axirow OpenAPI 客户端：单 endpoint POST + action/params，fetch 可注入便于测试。 */
 import { classifyMessage, sslFromReason, type ApiErrorKind } from './fragment.ts';
+import { FETCH_MAX_RETRIES, fetchWithRetry, isRetryableHttpStatus } from './fetch-retry.ts';
 
 export interface DomeryClientConfig {
   apiUrl: string;
@@ -34,9 +35,13 @@ export interface NewConversationParams {
 }
 
 /** action=new 固定使用的模型参数。 */
+export const HTML_REPORT_CALLER = 'dsh-ai-html-report';
+
 export const NEW_CONVERSATION_FIXED_PARAMS = {
   model_id: '20210',
   thinking_enabled: false,
+  caller_type: 'dsh',
+  caller: HTML_REPORT_CALLER,
 } as const;
 
 export interface DomeryApi {
@@ -64,10 +69,10 @@ export function makeDomeryApi(
     else outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
 
     try {
-      const response = await fetchImpl(url, {
+      const response = await fetchWithRetry(url, {
         ...init,
         signal: controller.signal,
-      });
+      }, { fetchImpl });
 
       let body = '';
       try {
@@ -79,7 +84,8 @@ export function makeDomeryApi(
       }
 
       if (!response.ok) {
-        const detail = `HTTP ${response.status}${body ? `; body=${body.slice(0, 500)}` : ''}`;
+        const detail = `HTTP ${response.status}${body ? `; body=${body.slice(0, 500)}` : ''}`
+          + (isRetryableHttpStatus(response.status) ? `（已自动重试 ${FETCH_MAX_RETRIES} 次）` : '');
         const kind: ApiErrorKind = response.status === 401 || response.status === 403
           ? 'auth'
           : classifyMessage(body) === 'auth' ? 'auth' : 'business';

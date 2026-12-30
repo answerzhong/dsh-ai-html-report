@@ -11,6 +11,7 @@ import {
   type DomeryOAuthStatus,
 } from '../fragment.ts';
 import { normalizeReportStyle, REPORT_STYLES } from '../styles.ts';
+import { fetchWithRetry } from '../fetch-retry.ts';
 import zhLocale from '../../locale/zh.json';
 import enLocale from '../../locale/en.json';
 
@@ -510,7 +511,7 @@ function latestMeta(
   return undefined;
 }
 
-/** 收集本轮所有指定类型的数据平台结果 meta（按出现顺序，已按文件名去重）。 */
+/** 收集本轮所有指定类型的Axirow结果 meta（按出现顺序，已按文件名去重）。 */
 function allMetasOfKind(
   snapshot: ChatSnapshotLike,
   turnNumber: number,
@@ -568,7 +569,7 @@ function artifactsOfTurn(
   return items;
 }
 
-/** 回答结束后汇总本轮生成的产物：预览 + 去数据平台，不受工作步骤折叠影响。 */
+/** 回答结束后汇总本轮生成的产物：预览 + 去Axirow，不受工作步骤折叠影响。 */
 function ArtifactsTurnTail({ turn, useChat, openPreview, t }: ArtifactsTailProps) {
   const items = useChat((snapshot) => artifactsOfTurn(snapshot, turn.turn));
   if (items.length === 0) return null;
@@ -617,7 +618,7 @@ type ArtifactPreviewState =
 
 /**
  * 先探测预览接口，再由同源 iframe 加载 HTML（保留服务端为产物设置的 CSP）：
- * - 数据平台登录失效（401）时展示可重新登录的面板，而不是把“code=131202…”直接渲染成页面；
+ * - Axirow登录失效（401）时展示可重新登录的面板，而不是把“code=131202…”直接渲染成页面；
  * - 重新登录成功后自动重试并加载原 HTML。
  */
 function ArtifactPreviewFrame({ src, title, t }: { src: string; title: string; t: Translate }) {
@@ -630,7 +631,7 @@ function ArtifactPreviewFrame({ src, title, t }: { src: string; title: string; t
     const controller = new AbortController();
     setState({ kind: 'loading' });
     const probeSrc = `${src}${src.includes('?') ? '&' : '?'}probe=1`;
-    void fetch(probeSrc, { signal: controller.signal, cache: 'no-store' })
+    void fetchWithRetry(probeSrc, { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
         if (response.status === 401) {
           if (!controller.signal.aborted) setState({ kind: 'auth' });
@@ -825,7 +826,7 @@ async function domeryLoginApi(
   signal?: AbortSignal,
   locale?: string,
 ): Promise<DomeryLoginState> {
-  const response = await fetch('/api/ai-html-dashboard/oauth/login', {
+  const response = await fetchWithRetry('/api/ai-html-dashboard/oauth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(locale ? { action, locale } : { action }),
@@ -909,7 +910,7 @@ const DOMERY_ACCOUNT_STYLES = `
 @media(hover:hover){.domery-account-primary:hover:not(:disabled){opacity:.9}}
 `;
 
-/** 插件首页上的数据平台账号状态与登录按钮。 */
+/** 插件首页上的Axirow账号状态与登录按钮。 */
 function DomeryAccountSettings({
   t,
   getLocaleId,
@@ -1177,6 +1178,10 @@ function DomeryLoginPrompt({
 }
 
 const PANEL_ID = 'ai-html-dashboard';
+/** dsh-ai-data-dashboard 的「看板」主面板提供的 HTML 报告来源子槽位。 */
+const DASHBOARD_REPORT_SLOT = 'ai-dashboard.dashboards.html-report';
+/** dashboard 1.3.18+ 声明此槽位，表示它的「看板」菜单会把样式同步到本插件 Host。 */
+const DASHBOARD_STYLE_SYNC_SLOT = 'ai-dashboard.dashboards.shared-style';
 
 type StoredArtifact = {
   conversationId: string;
@@ -1192,19 +1197,16 @@ type MainPanelProps = {
   usePanelInfo?: <T>(selector: (info: { activePanelId: string | null }) => T) => T;
 };
 
-type MainPanelSlots = {
-  inject(name: string, callback: () => () => void): () => void;
-  register(
-    options: { name: string; key: string; locale: string },
-    component: (props: MainPanelProps) => ReactNode,
-  ): () => void;
+type WorkbenchReportProps = {
+  t: Translate;
+  active?: boolean;
 };
 
-type SidebarPanelListSlots = {
+type WorkbenchSlots = {
   inject(name: string, callback: () => () => void): () => void;
   register(
-    options: { name: string; id: string; order?: number; label?: () => string; locale?: string },
-    component: (props: { size: number; active?: boolean }) => ReactNode,
+    options: { name: string } & Record<string, unknown>,
+    component: (props: never) => ReactNode,
   ): () => void;
 };
 
@@ -1216,7 +1218,7 @@ function isStoredArtifact(value: unknown): value is StoredArtifact {
 }
 
 async function fetchStoredArtifacts(signal?: AbortSignal): Promise<StoredArtifact[]> {
-  const response = await fetch('/api/ai-html-dashboard/artifacts', { signal });
+  const response = await fetchWithRetry('/api/ai-html-dashboard/artifacts', { signal });
   const payload = await response.json().catch(() => null) as { artifacts?: unknown; message?: unknown } | null;
   if (!response.ok) {
     throw new Error(typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`);
@@ -1235,7 +1237,7 @@ async function fetchStoredArtifacts(signal?: AbortSignal): Promise<StoredArtifac
 async function removeStoredArtifact(item: StoredArtifact): Promise<void> {
   const query = `conversationId=${encodeURIComponent(item.conversationId)}`
     + `&fileName=${encodeURIComponent(item.fileName)}`;
-  const response = await fetch(`/api/ai-html-dashboard/artifacts?${query}`, { method: 'DELETE' });
+  const response = await fetchWithRetry(`/api/ai-html-dashboard/artifacts?${query}`, { method: 'DELETE' });
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { message?: unknown } | null;
     throw new Error(typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`);
@@ -1285,9 +1287,8 @@ function artifactsTabStyle(isActive: boolean): CSSProperties {
   };
 }
 
-/** 左侧「数据看板」面板：顶部为「总览 + 每个产物一个 tab」，点开 tab 直接内嵌预览。 */
-function ArtifactsPage({ t, usePanelInfo }: MainPanelProps) {
-  const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === PANEL_ID) : true;
+/** HTML 报告产物页：顶部为「总览 + 每个产物一个 tab」，点开 tab 直接内嵌预览。 */
+function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean }) {
   const [artifacts, setArtifacts] = useState<StoredArtifact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -1435,6 +1436,12 @@ function ArtifactsPage({ t, usePanelInfo }: MainPanelProps) {
   );
 }
 
+/** 独立安装时，产物页占用主面板并读取当前激活的面板状态。 */
+function StandaloneArtifactsPage({ t, usePanelInfo }: MainPanelProps) {
+  const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === PANEL_ID) : true;
+  return <ArtifactsPage t={t} active={active} />;
+}
+
 function ArtifactsPanelIcon({ size }: { size: number; active?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1446,6 +1453,8 @@ function ArtifactsPanelIcon({ size }: { size: number; active?: boolean }) {
 }
 
 const REPORT_STYLE_STORAGE_KEY = 'ai-html-dashboard.report-style.v1';
+/** 与 dsh-ai-data-dashboard 共用「看板」菜单时，以它的样式存储作为客户端唯一来源。 */
+const SHARED_REPORT_STYLE_STORAGE_KEY = 'ai-dashboard.report-style.v1';
 
 type ComposerInputSlots = {
   inject(name: string, callback: () => () => void): () => void;
@@ -1464,9 +1473,18 @@ function readStoredReportStyle(): string {
   }
 }
 
+function readSharedReportStyle(): string {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    return normalizeReportStyle(localStorage.getItem(SHARED_REPORT_STYLE_STORAGE_KEY));
+  } catch {
+    return '';
+  }
+}
+
 async function reportStyleToHost(style: string): Promise<void> {
   try {
-    await fetch('/api/ai-html-dashboard/style', {
+    await fetchWithRetry('/api/ai-html-dashboard/style', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ style }),
@@ -1557,7 +1575,7 @@ export function apply(ctx: ClientContext): void {
       const snapshot = locale.getSnapshot?.() ?? locale.getLocale();
       const active = snapshot?.active;
       if (!active) return;
-      void fetch('/api/ai-html-dashboard/locale', {
+      void fetchWithRetry('/api/ai-html-dashboard/locale', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ locale: active }),
@@ -1629,38 +1647,107 @@ export function apply(ctx: ClientContext): void {
     ArtifactTabTitle,
   ));
 
-  // 聊天输入框工具行里的报告风格选择器。
+  // 聊天输入框工具行里的报告样式选择器：仅独立安装时使用。与 dsh-ai-data-dashboard
+  // 共存时，由它聊天框上方的「看板」菜单统一选择样式。
   const composerInputSlots = ctx.slots as unknown as ComposerInputSlots;
-  composerInputSlots.inject('conversation.input.left', () => composerInputSlots.register(
-    {
-      name: 'conversation.input.left',
-      id: 'ai-html-dashboard-report-style',
-      order: 20,
-      locale: LOCALE_NAMESPACE,
-    },
-    (props) => <ReportStyleSelect t={props.t} />,
-  ));
 
-  // 左侧「数据看板」入口 + 中间主面板：列出本插件生成过的 HTML 产物；
-  // 面板内的「预览」在面板里就地展开 iframe，不切换主面板。
-  const mainSlots = ctx.slots as unknown as MainPanelSlots;
-  mainSlots.inject('main', () => mainSlots.register(
-    { name: 'main', key: PANEL_ID, locale: LOCALE_NAMESPACE },
-    (props: MainPanelProps) => <ArtifactsPage {...props} />,
-  ));
-  const panelListSlots = ctx.slots as unknown as SidebarPanelListSlots;
-  panelListSlots.inject('sidebar.panellist', () => panelListSlots.register(
-    {
-      name: 'sidebar.panellist',
-      id: PANEL_ID,
-      order: 20,
-      locale: LOCALE_NAMESPACE,
-      label: () => boundT('panelLabel'),
-    },
-    ArtifactsPanelIcon,
-  ));
+  // 与 dsh-ai-data-dashboard 共存时，HTML 报告来源嵌入其「看板」主面板，
+  // 不再额外占用左侧边栏；独立安装时仍保留自己的「数据看板」入口和主面板。
+  const pluginSlots = ctx.slots as unknown as WorkbenchSlots;
+  ctx.effect(() => {
+    let disposed = false;
+    let workbenchActive = false;
+    let styleSyncActive = false;
+    let standaloneDispose: (() => void) | undefined;
+    let embeddedDispose: (() => void) | undefined;
+    let styleDispose: (() => void) | undefined;
 
-  // 插件页的“数据平台账号”面板是本插件唯一的登录状态入口：Host 的 oauth.status()
+    const stopStandalone = (): void => {
+      const stop = standaloneDispose;
+      standaloneDispose = undefined;
+      stop?.();
+    };
+
+    const startStandalone = (): void => {
+      if (disposed || workbenchActive || standaloneDispose) return;
+      const stopMain = pluginSlots.inject('main', () => pluginSlots.register(
+        { name: 'main', key: PANEL_ID, locale: LOCALE_NAMESPACE },
+        (props: MainPanelProps) => <StandaloneArtifactsPage {...props} />,
+      ));
+      const stopSidebar = pluginSlots.inject('sidebar.panellist', () => pluginSlots.register(
+        {
+          name: 'sidebar.panellist',
+          id: PANEL_ID,
+          order: 20,
+          locale: LOCALE_NAMESPACE,
+          label: () => boundT('panelLabel'),
+        },
+        ArtifactsPanelIcon,
+      ));
+      standaloneDispose = () => {
+        stopMain();
+        stopSidebar();
+      };
+    };
+
+    const stopStyleSelector = (): void => {
+      const stop = styleDispose;
+      styleDispose = undefined;
+      stop?.();
+    };
+
+    const startStyleSelector = (): void => {
+      if (disposed || styleSyncActive || styleDispose) return;
+      styleDispose = composerInputSlots.inject('conversation.input.left', () => composerInputSlots.register(
+        {
+          name: 'conversation.input.left',
+          id: 'ai-html-dashboard-report-style',
+          order: 20,
+          locale: LOCALE_NAMESPACE,
+        },
+        (props) => <ReportStyleSelect t={props.t} />,
+      ));
+    };
+
+    const stopWorkbench = pluginSlots.inject(DASHBOARD_REPORT_SLOT, () => {
+      workbenchActive = true;
+      stopStandalone();
+      embeddedDispose = pluginSlots.register(
+        { name: DASHBOARD_REPORT_SLOT, locale: LOCALE_NAMESPACE },
+        (props: WorkbenchReportProps) => <ArtifactsPage t={props.t} active={props.active !== false} />,
+      );
+      return () => {
+        embeddedDispose?.();
+        embeddedDispose = undefined;
+        workbenchActive = false;
+        startStandalone();
+      };
+    });
+    const stopStyleSync = pluginSlots.inject(DASHBOARD_STYLE_SYNC_SLOT, () => {
+      styleSyncActive = true;
+      stopStyleSelector();
+      // 新版看板接管样式控制时，先把看板菜单当前样式同步到本插件 Host，避免沿用旧值。
+      void reportStyleToHost(readSharedReportStyle());
+      return () => {
+        styleSyncActive = false;
+        startStyleSelector();
+      };
+    });
+    if (!workbenchActive) startStandalone();
+    if (!styleSyncActive) startStyleSelector();
+
+    return () => {
+      disposed = true;
+      stopWorkbench();
+      stopStyleSync();
+      embeddedDispose?.();
+      embeddedDispose = undefined;
+      stopStandalone();
+      stopStyleSelector();
+    };
+  }, 'ai-html-dashboard.shared-workbench');
+
+  // 插件页的“Axirow账号”面板是本插件唯一的登录状态入口：Host 的 oauth.status()
   // 会在启动和面板打开时校验 token，这里不再向 connectorAccounts 注册账号，
   // 避免同一 package 在 plugins.bundle.config 上出现两个同优先级注册。
   const pluginConfigSlots = ctx.slots as unknown as PluginConfigSlots;

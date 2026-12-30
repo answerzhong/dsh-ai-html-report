@@ -20,6 +20,7 @@ export const Config = z.object({
   tokenPageUrl: z.string().default(TOKEN_PAGE_URL),
   platformUrlPrefix: z.string().default(PLATFORM_URL_PREFIX),
   tokenFile: z.string().default('~/.dsh/ai-html-dashboard/token'),
+  sharedTokenFile: z.string().default('~/.dsh/ai-shared/token'),
   // 与同账号的其他 DSH 插件共存：再次登录会让旧 token 失效，主 token 失效时回退到这里的 token。
   tokenFallbackFiles: z.array(z.string()).default([
     '~/.dsh/ai-dashboard/token',
@@ -41,6 +42,7 @@ export interface DomeryConfig {
   tokenPageUrl: string;
   platformUrlPrefix: string;
   tokenFile: string;
+  sharedTokenFile?: string;
   tokenFallbackFiles?: string[];
   pollIntervalMs: number;
   maxWaitMs: number;

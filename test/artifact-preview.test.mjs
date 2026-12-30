@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleDomeryArtifactHtml } from '../src/artifact-preview.ts';
@@ -71,7 +71,7 @@ test.after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test('HTML 预览：从数据平台取回 HTML 原文，按同源路由返回并缓存', async () => {
+test('HTML 预览：从Axirow取回 HTML 原文，按同源路由返回并缓存', async () => {
   const first = await handleDomeryArtifactHtml(config, htmlRequest());
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('content-type'), 'text/html; charset=utf-8');
@@ -127,7 +127,7 @@ test('HTML 预览：没有登录时返回 401 鉴权错误，供前端展示登�
   assert.match(body.message, /重新登录/);
 });
 
-test('HTML 预览：数据平台或文件请求失败时返回可读错误', async () => {
+test('HTML 预览：Axirow或文件请求失败时返回可读错误', async () => {
   globalThis.fetch = async () => new Response('bad gateway', { status: 502 });
   const response = await handleDomeryArtifactHtml(config, htmlRequest('conv-5', 'report.html'));
   assert.equal(response.status, 502);
@@ -139,6 +139,8 @@ test('HTML 预览：主 token 过期时复用同账号其他插件的有效 toke
   const sibling = join(dir, 'sibling-fresh-token');
   await writeFile(primary, 'expired-token');
   await writeFile(sibling, 'fresh-token');
+  await utimes(primary, new Date(Date.now() - 2000), new Date(Date.now() - 2000));
+  await utimes(sibling, new Date(Date.now() - 1000), new Date(Date.now() - 1000));
   const seen = [];
   globalThis.fetch = async (url, init) => {
     const target = String(url);
@@ -173,7 +175,7 @@ test('HTML 预览：主 token 过期时复用同账号其他插件的有效 toke
   );
   assert.equal(response.status, 200);
   assert.match(await response.text(), /报告/);
-  assert.deepEqual(seen, ['Bearer expired-token', 'Bearer fresh-token']);
+  assert.deepEqual(seen, ['Bearer fresh-token']);
   assert.equal((await readFile(primary, 'utf8')).trim(), 'fresh-token');
 });
 

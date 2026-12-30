@@ -10,6 +10,15 @@ function readJson(path) {
   return JSON.parse(readFileSync(join(root, path), 'utf8'));
 }
 
+test('插件市场图标：package.json icon 指向统一的 axirow-icon.png', () => {
+  const manifest = readJson('package.json');
+  assert.equal(manifest.icon, 'assets/axirow-icon.png');
+  assert.ok(manifest.files.includes('assets'));
+  const icon = readFileSync(join(root, manifest.icon));
+  assert.ok(icon.byteLength > 0 && icon.byteLength <= 256 * 1024);
+  assert.deepEqual([...icon.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+});
+
 test('插件介绍：locale meta、详情文档与动图齐全', () => {
   const manifest = readJson('package.json');
   assert.equal(manifest.files.includes('locale'), true);
@@ -125,8 +134,22 @@ test('客户端只注册 HTML 生成相关工具视图，不再有知识库列�
   );
   assert.equal(source.includes("'domery-artifact-preview'"), false);
   assert.match(source, /const PANEL_ID = 'ai-html-dashboard'/, '左侧面板 id 必须独立');
-  assert.match(source, /name: 'main', key: PANEL_ID/, '必须注册左侧面板对应的主面板');
-  assert.match(source, /name: 'sidebar\.panellist',[\s\S]*?id: PANEL_ID/, '必须注册左侧栏入口');
+  assert.match(
+    source,
+    /const DASHBOARD_REPORT_SLOT = 'ai-dashboard\.dashboards\.html-report'/,
+    '必须声明共享看板的 HTML 报告来源子槽位',
+  );
+  assert.match(source, /name: 'main',\s*key: PANEL_ID/, '独立安装时必须保留自己的主面板');
+  assert.match(source, /name: 'sidebar\.panellist',\s*id: PANEL_ID/, '独立安装时必须保留自己的左侧栏入口');
+  assert.match(
+    source,
+    /pluginSlots\.inject\(DASHBOARD_REPORT_SLOT, \(\) => \{[\s\S]*?name: DASHBOARD_REPORT_SLOT/,
+    '必须向看板贡献 HTML 报告来源',
+  );
+  assert.match(source, /if \(!workbenchActive\) startStandalone\(\);/, '共享看板存在时不得注册独立侧栏入口');
+  assert.match(source, /workbenchActive = true;[\s\S]*?stopStandalone\(\);/, '共享看板出现后应撤销独立入口');
+  assert.match(source, /workbenchActive = false;[\s\S]*?startStandalone\(\);/, '共享看板消失后应恢复独立入口');
+  assert.match(source, /<ArtifactsPage t=\{props\.t\} active=\{props\.active !== false\} \/>/, '嵌入时应按工作台页签激活状态加载');
   assert.match(source, /function ArtifactsPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '左侧栏入口必须有图标');
 });
 
@@ -153,10 +176,24 @@ test('国际化字典包含左侧数据看板面板的文案', () => {
   assert.match(source, /<iframe/, '当前产物 tab 内应直接渲染 HTML iframe');
 });
 
-test('聊天框报告风格选择器：注册到 conversation.input.left，含 7 种风格与默认项', () => {
+test('聊天框报告样式选择器：仅独立安装时注册到 conversation.input.left，共存时由看板菜单统一选择', () => {
   const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
   assert.match(source, /name: 'conversation\.input\.left'/, '选择器必须注册到聊天框输入区');
   assert.match(source, /id: 'ai-html-dashboard-report-style'/);
+  assert.equal((source.match(/name: 'conversation\.input\.left'/g) ?? []).length, 1, '只能保留一个独立样式选择器注册点');
+  assert.match(
+    source,
+    /const startStyleSelector = \(\): void => \{[\s\S]*?styleDispose = composerInputSlots\.inject\('conversation\.input\.left'/,
+    '独立样式选择器必须可单独注册和注销，供共享样式的旧版看板保留选择器',
+  );
+  assert.match(source, /const DASHBOARD_STYLE_SYNC_SLOT = 'ai-dashboard\.dashboards\.shared-style'/);
+  assert.match(
+    source,
+    /pluginSlots\.inject\(DASHBOARD_STYLE_SYNC_SLOT, \(\) => \{[\s\S]*?styleSyncActive = true;[\s\S]*?stopStyleSelector\(\);[\s\S]*?readSharedReportStyle\(\)/,
+    '只有新版看板声明样式同步槽位时才隐藏本插件样式选择器并同步样式',
+  );
+  assert.match(source, /const SHARED_REPORT_STYLE_STORAGE_KEY = 'ai-dashboard\.report-style\.v1'/);
+  assert.match(source, /void reportStyleToHost\(readSharedReportStyle\(\)\)/, '切入共享模式时必须同步看板当前样式');
   assert.match(source, /function ReportStyleSelect/);
   assert.match(source, /REPORT_STYLES\.map/);
   assert.match(source, /\/api\/ai-html-dashboard\/style/);

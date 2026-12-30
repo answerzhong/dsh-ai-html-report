@@ -1,5 +1,6 @@
 import { DomeryApiError, makeDomeryApi } from './api.ts';
 import type { DomeryConfig } from './config.ts';
+import { fetchWithRetry } from './fetch-retry.ts';
 import { TokenMissingError, withTokenFallback } from './token-store.ts';
 import {
   basenameOfPath,
@@ -7,7 +8,7 @@ import {
   type DomeryWorkspaceFile,
 } from './fragment.ts';
 
-/** 只预览 HTML 产物：从数据平台取回 HTML 原文，由同源 iframe 加载。 */
+/** 只预览 HTML 产物：从Axirow取回 HTML 原文，由同源 iframe 加载。 */
 const PREVIEW_CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_ARTIFACT_BYTES = 40 * 1024 * 1024;
 
@@ -74,13 +75,13 @@ async function loadHtmlBytes(
     throw new Error(`「${fileName}」不是 HTML 产物，无法预览。`);
   }
   if (!file.fileUrl) throw new Error(`产物「${fileName}」没有可用的预览链接。`);
-  const response = await fetch(file.fileUrl, { signal });
+  const response = await fetchWithRetry(file.fileUrl, { signal });
   if (!response.ok) throw new Error(`读取产物失败：HTTP ${response.status}`);
   const declared = Number(response.headers.get('content-length') ?? '0');
-  if (declared > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请在数据平台中查看。');
+  if (declared > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请在Axirow中查看。');
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength === 0) throw new Error('产物内容为空。');
-  if (bytes.byteLength > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请在数据平台中查看。');
+  if (bytes.byteLength > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请在Axirow中查看。');
   return bytes;
 }
 
@@ -115,16 +116,16 @@ export async function handleDomeryArtifactHtml(
       headers: {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'private, max-age=300',
-        // 产物页面由数据平台生成，允许其内联脚本与外部 CDN 资源在预览 iframe 内运行。
+        // 产物页面由Axirow生成，允许其内联脚本与外部 CDN 资源在预览 iframe 内运行。
         'content-security-policy': "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
       },
     });
   } catch (error) {
     if (error instanceof TokenMissingError || (error instanceof DomeryApiError && error.kind === 'auth')) {
-      // 浏览器侧据此展示“重新登录”而不是把平台错误文案直接塞进 iframe。
+      // 浏览器侧据此展示“重新登录”而不是把Axirow错误文案直接塞进 iframe。
       return jsonResponse(401, {
         error: error instanceof TokenMissingError ? 'auth_required' : 'auth_expired',
-        message: '数据平台登录已失效，请重新登录后重试。',
+        message: 'Axirow登录已失效，请重新登录后重试。',
       });
     }
     return new Response(error instanceof Error ? error.message : String(error), {

@@ -1,12 +1,13 @@
-/** 数据平台授权（授权码 + PKCE）登录流程。 */
+/** Axirow授权（授权码 + PKCE）登录流程。 */
 import { createHash, randomBytes } from 'node:crypto';
 import { DomeryApiError } from './api.ts';
 import type { DomeryConfig } from './config.ts';
+import { fetchWithRetry } from './fetch-retry.ts';
 import type { DomeryOAuthStatus } from './fragment.ts';
 import {
+  readBestToken,
   readTokenCandidates,
-  readTokenFile,
-  writeTokenFile,
+  saveToken,
 } from './token-store.ts';
 
 const DEFAULT_CALLBACK_PATH = '/ai-html-dashboard/oauth/callback';
@@ -376,7 +377,7 @@ export function createDomeryOAuth(
         client_id: config.oauthClientId,
         code_verifier: attempt.verifier,
       });
-      const response = await fetchImpl(config.oauthTokenUrl, {
+      const response = await fetchWithRetry(config.oauthTokenUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -384,7 +385,7 @@ export function createDomeryOAuth(
         },
         body: form,
         signal: controller.signal,
-      });
+      }, { fetchImpl });
       let bodyText = '';
       try {
         bodyText = await response.text();
@@ -491,7 +492,7 @@ export function createDomeryOAuth(
     active.status = 'exchanging';
     try {
       const accessToken = await exchangeCode(code, active);
-      await writeTokenFile(config.tokenFile, accessToken);
+      await saveToken(config, accessToken);
       active.status = 'authorized';
       active.message = '授权成功，token 已保存。';
       sendHtml(response, 200, text.successTitle, text.successMessage, returnUrl, text.returnLink, 'success');
@@ -562,7 +563,7 @@ export function createDomeryOAuth(
     },
     async status(): Promise<OAuthPageState> {
       const current = currentResult();
-      const token = await readTokenFile(config.tokenFile);
+      const token = await readBestToken(config);
       // token 文件是唯一事实来源：删掉/换掉 token 后即使本次进程里刚授权成功，也应视为未登录。
       const signedIn = token.length > 0;
       if (current.status === 'pending') {
@@ -584,7 +585,7 @@ export function createDomeryOAuth(
           for (const candidate of fallback) {
             const fallbackVerdict = await inspectToken(candidate.token);
             if (fallbackVerdict.verdict === 'valid') {
-              await writeTokenFile(config.tokenFile, candidate.token).catch(() => undefined);
+              await saveToken(config, candidate.token).catch(() => undefined);
               return { signedIn: true, status: 'signed_in' };
             }
           }
@@ -595,12 +596,13 @@ export function createDomeryOAuth(
             ...(verdict.detail ? { detail: verdict.detail } : {}),
           };
         }
+        await saveToken(config, token).catch(() => undefined);
         return { signedIn: true, status: 'signed_in' };
       }
       for (const candidate of await readTokenCandidates(config)) {
         const verdict = await inspectToken(candidate.token);
         if (verdict.verdict === 'valid') {
-          await writeTokenFile(config.tokenFile, candidate.token).catch(() => undefined);
+          await saveToken(config, candidate.token).catch(() => undefined);
           return { signedIn: true, status: 'signed_in' };
         }
       }

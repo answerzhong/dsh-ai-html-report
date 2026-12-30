@@ -147,7 +147,7 @@ test('messageIdFrom 与 HTML 产物选择', () => {
   );
 });
 
-test('错误分类与平台链接', () => {
+test('错误分类与Axirow链接', () => {
   assert.equal(classifyMessage('token expired'), 'auth');
   assert.equal(classifyMessage('鉴权服务暂时不可用'), 'auth-service');
   assert.equal(classifyMessage('参数错误'), 'business');
@@ -236,6 +236,8 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
       conversation_id: 'c-src',
       model_id: '20210',
       thinking_enabled: false,
+      caller_type: 'dsh',
+      caller: 'dsh-ai-html-report',
     },
   });
   assert.equal(calls[0].headers.Authorization, 'Bearer T-123');

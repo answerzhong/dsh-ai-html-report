@@ -19,7 +19,7 @@ export const inject = ['tools', 'skills', 'systemPrompt'];
 
 const PROMPT = `## 数据看板
 本插件只负责把数据报告 / 分析结论生成 HTML 页面（看板）。不负责查数据、做分析、选知识库，也不生成 PPT、插画报告或提供会话文件下载。
-当用户要求把数据报告 / 分析结论生成数据看板、HTML 页面或网页时：调用 html_report_generate，传入 conclusion（结论正文，保留原意、关键数字与口径，不要自行改写或编造结论中的数据；如有原分析会话可同时传入 conversation_id）；然后调用 html_report_poll（传入返回的 conversation_id 和 message_id）等待完成，返回 pending 或 timeout 时继续调用；完成后调用 html_report_fetch_artifact，传入 conversation_id、artifact_type="html" 和 html_report_poll 返回的结论，定位 HTML 产物并取得数据平台查看链接；最后把用户引导到数据平台查看/编辑产物（产物卡片上的「预览」也可以在 DSH 侧边栏打开 HTML）。不要在插件里下载文件，不要调用 present，也不要提供 fileUrl 或下载链接。HTML 生成可能需要几分钟。
+当用户要求把数据报告 / 分析结论生成数据看板、HTML 页面或网页时：调用 html_report_generate，传入 conclusion（结论正文，保留原意、关键数字与口径，不要自行改写或编造结论中的数据；如有原分析会话可同时传入 conversation_id）；然后调用 html_report_poll（传入返回的 conversation_id 和 message_id）等待完成，返回 pending 或 timeout 时继续调用；完成后调用 html_report_fetch_artifact，传入 conversation_id、artifact_type="html" 和 html_report_poll 返回的结论，定位 HTML 产物并取得Axirow查看链接；最后把用户引导到Axirow查看/编辑产物（产物卡片上的「预览」也可以在 DSH 侧边栏打开 HTML）。不要在插件里下载文件，不要调用 present，也不要提供 fileUrl 或下载链接。HTML 生成可能需要几分钟。
 如果用户只给了问题而没有给出结论文本，不要自行查数或编造结论；请用户提供数据报告结论，或先使用可用的数据分析工具得出结论文本，再调用 html_report_generate。按 data-report-html-standalone 技能执行。
 聊天输入框里的「报告样式」选择器由插件自动把选中的样式（如 科技蓝风、学术报告风 等）拼进 html_report_generate 的请求，无需在 conclusion 里重复样式，也不要改写用户选定的样式。
 没有登录或鉴权失败时，调用 html_report_oauth_login 发起 OAuth2 授权，授权按钮由卡片展示，不要向用户展开回调地址或链接参数，并在本轮结束；用户完成授权后调用 html_report_oauth_login_wait 检查结果。用户直接给出 token 时调用 html_report_set_token 保存。`;
@@ -72,7 +72,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
     getOrigin,
     verifyToken: createDomeryTokenVerifier(config),
   });
-  // 启动就校验一次数据平台登录状态（60 秒内复用结果）；插件页的账号区读同一份状态。
+  // 启动就校验一次Axirow登录状态（60 秒内复用结果）；插件页的账号区读同一份状态。
   void oauth.status().catch(() => undefined);
   // 工具描述与插入的指令跟随 DSH 界面语言；客户端把当前语言上报后按需重建工具。
   let activeLocale: ToolLocale = 'zh';
@@ -159,7 +159,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
       scoped.effect(() => scoped.webServer.register({
         kind: 'exact',
         path: oauth.callbackPath,
-        // 回调来自数据平台的跨站跳转，必须匿名可访问；state + PKCE 在 handler 内校验。
+        // 回调来自Axirow的跨站跳转，必须匿名可访问；state + PKCE 在 handler 内校验。
         auth: 'anonymous',
         handler: (request, response) => oauth.handleCallback(request as never, response as never),
       }), 'ai-html-dashboard.oauth-callback');

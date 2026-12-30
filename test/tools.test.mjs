@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { domeryTools } from '../src/tools.ts';
@@ -198,6 +198,8 @@ test('html_report_generate：主 token 失效时复用同账号其他插件的�
   const sibling = join(dir, 'tools-fresh-token');
   await writeFile(primary, 'expired-tool-token');
   await writeFile(sibling, 'fresh-tool-token');
+  await utimes(primary, new Date(Date.now() - 2000), new Date(Date.now() - 2000));
+  await utimes(sibling, new Date(Date.now() - 1000), new Date(Date.now() - 1000));
   const fallbackTools = Object.fromEntries(
     domeryTools({
       ...config,
@@ -224,7 +226,7 @@ test('html_report_generate：主 token 失效时复用同账号其他插件的�
 
   const value = await fallbackTools.html_report_generate.execute({ conclusion: '结论' }, exec());
   assert.match(value.text, /conversation_id=conv-fallback/);
-  assert.deepEqual(seen, ['Bearer expired-tool-token', 'Bearer fresh-tool-token']);
+  assert.deepEqual(seen, ['Bearer fresh-tool-token']);
   assert.equal((await readFile(primary, 'utf8')).trim(), 'fresh-tool-token');
 });
 
@@ -279,7 +281,7 @@ test('html_report_poll：等待 HTML 生成完成并返回 Markdown 结论', asy
   await assert.rejects(() => tools.html_report_poll.execute({ conversation_id: '  ' }, exec()), /conversation_id 是必填参数/);
 });
 
-test('html_report_fetch_artifact：只按结论定位 HTML 产物，返回数据平台查看链接且不下载', async () => {
+test('html_report_fetch_artifact：只按结论定位 HTML 产物，返回Axirow查看链接且不下载', async () => {
   await writeFile(tokenFile, 'test-token');
   const files = [
     { name: '旧报告.pptx', type: 'file', isLeaf: true, fileUrl: 'https://files.test/old.pptx' },
@@ -325,7 +327,7 @@ test('html_report_fetch_artifact：只按结论定位 HTML 产物，返回数据
     assert.equal(calls[0].action, 'workspace_files');
     assert.doesNotMatch(value.text, /files\.test/);
     assert.doesNotMatch(value.text, /请调用 present/);
-    assert.match(value.text, /数据平台/);
+    assert.match(value.text, /Axirow/);
   }
   // 成功定位的产物会登记到左侧「数据看板」面板的数据源里。
   const stored = await readStoredArtifacts(artifactsFileFor(tokenFile));

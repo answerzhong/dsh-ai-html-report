@@ -28,7 +28,7 @@ const BODY = `# 数据报告结论生成 HTML
 
 ## 报告样式
 
-聊天输入框工具行里的「报告样式」选择器提供：科技蓝风、学术报告风、黑金商务风、数据看板风、漫画风、象牙白商务风、赛博朋克风（默认不指定）。用户选中后，插件会把它拼进 \`html_report_generate\` 发给数据平台的指令里（如「请使用「科技蓝风」生成数据看板」）；你不需要自己再拼，也不要在 \`conclusion\` 里改写样式。
+聊天输入框工具行里的「报告样式」选择器提供：科技蓝风、学术报告风、黑金商务风、数据看板风、漫画风、象牙白商务风、赛博朋克风（默认不指定）。用户选中后，插件会把它拼进 \`html_report_generate\` 发给Axirow的指令里（如「请使用「科技蓝风」生成数据看板」）；你不需要自己再拼，也不要在 \`conclusion\` 里改写样式。
 
 ## 工作流
 
@@ -41,9 +41,9 @@ const BODY = `# 数据报告结论生成 HTML
 调用 \`html_report_generate\`：
 
 - \`conclusion\`：数据报告结论正文（必填）。
-- \`conversation_id\`：可选。如果结论来自数据平台上的某个会话，传入可以在原会话中继续。
+- \`conversation_id\`：可选。如果结论来自Axirow上的某个会话，传入可以在原会话中继续。
 
-工具会在结论末尾追加「请使用这个结论生成html，并将产物的详细路径写到结论中」并调用 \`new\`；DSH 界面为英文时自动追加英文指令。返回 \`conversation_id\`、\`message_id\` 和平台链接：
+工具会在结论末尾追加「请使用这个结论生成html，并将产物的详细路径写到结论中」并调用 \`new\`；DSH 界面为英文时自动追加英文指令。返回 \`conversation_id\`、\`message_id\` 和Axirow链接：
 
 \`\`\`
 ${PLATFORM_URL_PREFIX}<conversation_id>
@@ -59,10 +59,10 @@ ${PLATFORM_URL_PREFIX}<conversation_id>
 - \`conclusion\`：\`html_report_poll\` 返回的生成结论（用于匹配结论里写出的产物路径）。
 - \`artifact_type\`：固定传 \`"html"\`。
 
-工具会在内部调用数据平台的会话产物接口，按结论中的路径找到 HTML 文件，返回产物卡片和数据平台查看链接。不会下载文件；不要调用 \`present\`，也不要向用户提供 fileUrl 或下载链接。
+工具会在内部调用Axirow的会话产物接口，按结论中的路径找到 HTML 文件，返回产物卡片和Axirow查看链接。不会下载文件；不要调用 \`present\`，也不要向用户提供 fileUrl 或下载链接。
 
 ### 5. 交付
-简洁展示 \`html_report_poll\` 返回的结论要点，并把用户引导到数据平台查看/编辑 HTML。用户在 DSH 里也可以通过产物卡片或产物列表里的「预览」在右侧栏打开 HTML。
+简洁展示 \`html_report_poll\` 返回的结论要点，并把用户引导到Axirow查看/编辑 HTML。用户在 DSH 里也可以通过产物卡片或产物列表里的「预览」在右侧栏打开 HTML。
 
 不要跳过 \`html_report_fetch_artifact\` 就直接结束；生成是异步的，必须先等 \`html_report_poll\` 完成。不要把结论当普通回答发出去而不生成 HTML，除非用户明确只要文字结论。
 

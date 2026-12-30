@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codeChallenge, createDomeryOAuth } from '../src/oauth.ts';
@@ -48,6 +48,8 @@ test('OAuth2: 状态检查在主 token 失效时复用其他插件的有效 toke
     const config = { ...testConfig(dir), tokenFallbackFiles: [sibling] };
     await writeFile(config.tokenFile, 'expired-token');
     await writeFile(sibling, 'fresh-token');
+    await utimes(config.tokenFile, new Date(Date.now() - 2000), new Date(Date.now() - 2000));
+    await utimes(sibling, new Date(Date.now() - 1000), new Date(Date.now() - 1000));
     const checked = [];
     const oauth = createDomeryOAuth(config, {
       verifyToken: async (token) => {
@@ -60,7 +62,7 @@ test('OAuth2: 状态检查在主 token 失效时复用其他插件的有效 toke
     const pageState = await oauth.status();
     assert.equal(pageState.signedIn, true);
     assert.equal(pageState.status, 'signed_in');
-    assert.deepEqual(checked, ['expired-token', 'fresh-token']);
+    assert.deepEqual(checked, ['fresh-token']);
     assert.equal((await readFile(config.tokenFile, 'utf8')).trim(), 'fresh-token');
   } finally {
     await rm(dir, { recursive: true, force: true });
