@@ -232,7 +232,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
           methods: ['GET', 'DELETE'],
           requestBody: 'buffered',
           // 左侧「数据看板」面板读取/移除已生成的产物记录。
-          fetch: (request) => handleDomeryArtifactsApi(config.tokenFile, request),
+          fetch: (request) => handleDomeryArtifactsApi(config.tokenFile, request, config.platformUrlPrefix),
         });
         return () => { void dispose(); };
       }, 'ai-html-dashboard.artifacts-api');

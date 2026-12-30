@@ -135,11 +135,16 @@ test('handleDomeryArtifactsApi：GET 列表、DELETE 移除、缺参数返回 40
   await rm(file, { force: true });
   await recordArtifact(file, { conversationId: 'conv-9', fileName: 'dash.html', sourcePath: 'dash.html', platformUrl: 'u' });
 
-  const list = await handleDomeryArtifactsApi(tokenFile, new Request('http://127.0.0.1/api/ai-html-dashboard/artifacts'));
+  const list = await handleDomeryArtifactsApi(
+    tokenFile,
+    new Request('http://127.0.0.1/api/ai-html-dashboard/artifacts'),
+    'https://axirow.ai/ai-chat?conversation=',
+  );
   assert.equal(list.status, 200);
   const listBody = await list.json();
   assert.equal(listBody.artifacts.length, 1);
   assert.equal(listBody.artifacts[0].fileName, 'dash.html');
+  assert.equal(listBody.artifacts[0].platformUrl, 'https://axirow.ai/ai-chat?conversation=conv-9');
 
   const bad = await handleDomeryArtifactsApi(tokenFile, new Request('http://127.0.0.1/api/ai-html-dashboard/artifacts?conversationId=conv-9', {
     method: 'DELETE',
